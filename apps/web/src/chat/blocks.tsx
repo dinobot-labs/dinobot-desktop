@@ -345,7 +345,7 @@ const ROADMAP_MAX_MARKS = 12;
 export const ToolProgressRow = memo(function ToolProgressRow({ members, version }: { members: ToolBlock[]; version: number }) {
 	const done = members.filter((m) => m.status === "done").length;
 	const failed = members.filter((m) => m.status === "error").length;
-	const marks = members.map((m) => <StatusMark key={m.id} kind={CALL_STATUS[m.status] ?? "pending"} size={11} title={toolSummary(m)} />);
+	const marks = members.map((m) => <StatusMark key={m.id} kind={TOOL_STATUS[m.status] ?? "pending"} size={11} title={toolSummary(m)} />);
 	const track = marks.length > ROADMAP_MAX_MARKS ? [...marks.slice(0, ROADMAP_MAX_MARKS - 3), <span key="gap" className="text-fg-3">…</span>, ...marks.slice(-2)] : marks;
 	const failedMember = members.find((m) => m.status === "error");
 	const last = members.at(-1);

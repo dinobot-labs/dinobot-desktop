@@ -102,6 +102,10 @@ test("로드맵 행은 트랙·완료 카운트·단계 요약을 한 행에 보
 	expect(html).toContain("1 실패");
 	// 실패한 호출의 요약이 대표 단계로 남는다.
 	expect(html).toContain("exit 1");
+	// 트랙의 마크도 그 상태를 그대로 보여 준다: 실패는 failed(빨강), 취소는 skipped, 완료는 done.
+	expect(html).toContain('data-status="failed"');
+	expect(html).toContain('data-status="skipped"');
+	expect(html).toContain('data-status="done"');
 });
 
 test("로드맵 행은 끝난 런에서 마지막 단계 요약을 남긴다", () => {
