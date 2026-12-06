@@ -36,12 +36,12 @@ export const hiddenInRunning = (block: ToolBlock): boolean => block.status === "
 export const turnSettled = (block: ToolBlock): boolean => block.status === "done" || block.status === "error" || block.status === "cancelled";
 
 /**
- * 이 런이 로드맵 행을 남기는가 (TUI의 renderRoadmap과 같은 규칙): 실행 중인 호출이 없고, 모든 호출이 끝났거나
- * 사용자가 이미 다음 턴으로 넘어간(`closed`) 턴이면 한 줄이 된다 — 중단으로 실행되지 못한 pending 호출이
- * 남아도 그 턴을 통째로 삼키지 않는다.
+ * 이 턴이 한 번이라도 끝났는가 (TUI의 turnFinished와 같은 규칙): 모든 호출이 끝났거나 사용자가 이미 다음 턴으로
+ * 넘어갔으면(`closed`) 참이다 — 중단으로 실행되지 못한 pending 호출이 남아도 그 턴을 통째로 삼키지 않는다.
+ * 한 번 나타난 트랙은 이후 같은 턴에 호출이 더 생겨도 사라지지 않는다(Transcript의 shownRuns).
  */
 export const runSettled = (run: ProgressRun): boolean =>
-	run.members.length > 0 && !run.members.some((m) => m.status === "running") && (run.closed || run.members.every(turnSettled));
+	run.members.length > 0 && (run.closed || run.members.every(turnSettled));
 
 /** 힌트 바의 Ctrl+G 라벨: 지금 화면의 모드 이름(다음 모드가 아니다). */
 export const progressHint = (mode: "standard" | "running" | "roadmap"): string =>

@@ -80,10 +80,12 @@ test("로드맵 트랙은 턴의 모든 호출이 끝났을 때만 그린다", (
 	expect(turnSettled(tool("cancelled"))).toBe(true);
 	expect(turnSettled(tool("running"))).toBe(false);
 	expect(turnSettled(tool("pending"))).toBe(false);
-	// Transcript가 행을 그리는 조건 그대로: 도는 호출이 있으면 그 턴은 줄을 남기지 않는다.
+	// Transcript가 행을 그리는 조건 그대로: 끝난 턴(또는 사용자가 넘어간 턴)만 줄을 남긴다.
 	const running = tool("running", "bash", { command: "sleep 5" });
 	const done = tool("done", "bash", { command: "ls" });
-	expect(runSettled({ members: [done, running], closed: true })).toBe(false);
+	expect(runSettled({ members: [done, running], closed: false })).toBe(false);
+	// 사용자가 다음 턴으로 넘어갔으면 도는 호출이 남아 있어도 그 턴은 끝난 것으로 본다(한 번 나타난 트랙은 유지).
+	expect(runSettled({ members: [done, running], closed: true })).toBe(true);
 	running.status = "done";
 	expect(runSettled({ members: [done, running], closed: false })).toBe(true);
 	expect(runSettled({ members: [], closed: false })).toBe(false);

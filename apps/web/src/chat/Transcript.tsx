@@ -169,6 +169,8 @@ export function Transcript({ session, keyboard = true }: { session: ChatSession;
 	 * 런의 일부로 건너뛰고, 스트리밍 생각·서브에이전트는 런을 끊는다. 머리 도구의 id가 키가 된다.
 	 */
 	const progressRuns = useMemo(() => (toolsProgress === "roadmap" ? buildProgressRuns(order, session.blocks) : undefined), [toolsProgress, order, session.version]);
+	/** 한 번 나타난 로드맵 트랙의 머리 id: 같은 턴에 호출이 더 생겨도 행이 사라지지 않게 한다(깜빡임 방지). */
+	const shownRuns = useRef(new Set<string>());
 
 	const userIndexes = useMemo(() => order.flatMap((id, i) => (session.blocks.get(id)?.kind === "user" ? [i] : [])), [order, session.version]);
 	const matches = useMemo(() => {
@@ -283,8 +285,13 @@ export function Transcript({ session, keyboard = true }: { session: ChatSession;
 					const run = progressRuns.get(block.id);
 					if (run === undefined) return null;
 					if (run.members.length === 0) return null;
-					// 끝난 턴만 한 줄로 남긴다: 아직 도는 턴은 흔적 없이 사라지고, 마지막 호출이 끝날 때 나타난다.
-					if (runSettled(run)) return <ToolProgressRow members={run.members} version={block.version} />;
+					// 끝난 턴만 한 줄로 남긴다. 한 번 나타난 트랙은 같은 턴에 호출이 더 생겨도 사라지지 않는다 —
+					// 호출이 끝날 때마다 행이 나타났다 사라지면 화면이 깜빡이기 때문이다.
+					const head = run.members[0]?.id;
+					if (head === undefined) return null;
+					if (!runSettled(run) && !shownRuns.current.has(head)) return null;
+					shownRuns.current.add(head);
+					return <ToolProgressRow members={run.members} version={block.version} />;
 				}
 				const group = groups.get(block.id);
 				if (group === null) return null;
