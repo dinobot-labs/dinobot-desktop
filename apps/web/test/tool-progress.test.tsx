@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ToolProgressRow } from "../src/chat/blocks.tsx";
 import type { ToolBlock } from "../src/chat/model.ts";
-import { buildProgressRuns, hiddenInRunning, nextToolProgress, runSettled, turnSettled } from "../src/chat/progress.ts";
+import { buildProgressRuns, hiddenInRunning, nextToolProgress, progressHint, runSettled, turnSettled } from "../src/chat/progress.ts";
 import { loadSettings, normalizeToolProgress } from "../src/lib/settings.ts";
 
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
@@ -62,14 +62,16 @@ test("로드맵 런은 한 턴의 도구를 하나로 묶고 생각·답변은 �
 	const prose = { kind: "agent", id: "a1" };
 	const order = [first.id, settled.id, "a1", middle.id, live.id, last.id, "user-1"];
 	const blocks = new Map<string, { kind: string; streaming?: boolean } | undefined>([
-		[first.id, first], [settled.id, settled], [middle.id, middle], [live.id, live], [last.id, last], ["a1", prose],
+		[first.id, first], [settled.id, settled], [middle.id, middle], [live.id, live], [last.id, last], ["a1", prose], ["user-1", { kind: "user" }],
 	]);
 	const runs = buildProgressRuns(order, blocks);
 	// 생각·답변은 트랙을 끊지 않는다; user만 새 턴의 트랙을 시작한다.
-	expect(runs.get(first.id)).toEqual([first, middle, last]);
-	expect(runs.get(middle.id)).toEqual([]);
-	expect(runs.get(last.id)).toEqual([]);
+	expect(runs.get(first.id)?.members).toEqual([first, middle, last]);
+	expect(runs.get(middle.id)?.members).toEqual([]);
+	expect(runs.get(last.id)?.members).toEqual([]);
 	expect(runs.has("user-1")).toBe(false);
+	// user 뒤에 정리된 런은 closed, 트랜스크립트 끝의 런은 아직 열려 있다(도는 턴일 수 있다).
+	expect(runs.get(first.id)?.closed).toBe(true);
 });
 
 test("로드맵 트랙은 턴의 모든 호출이 끝났을 때만 그린다", () => {
@@ -78,12 +80,17 @@ test("로드맵 트랙은 턴의 모든 호출이 끝났을 때만 그린다", (
 	expect(turnSettled(tool("cancelled"))).toBe(true);
 	expect(turnSettled(tool("running"))).toBe(false);
 	expect(turnSettled(tool("pending"))).toBe(false);
-	// Transcript가 행을 그리는 조건 그대로: 하나라도 도는 중이면 그 턴은 줄을 남기지 않는다.
+	// Transcript가 행을 그리는 조건 그대로: 도는 호출이 있으면 그 턴은 줄을 남기지 않는다.
 	const running = tool("running", "bash", { command: "sleep 5" });
-	expect(runSettled([tool("done", "bash", { command: "ls" }), running])).toBe(false);
+	const done = tool("done", "bash", { command: "ls" });
+	expect(runSettled({ members: [done, running], closed: true })).toBe(false);
 	running.status = "done";
-	expect(runSettled([tool("done", "bash", { command: "ls" }), running])).toBe(true);
-	expect(runSettled([])).toBe(false);
+	expect(runSettled({ members: [done, running], closed: false })).toBe(true);
+	expect(runSettled({ members: [], closed: false })).toBe(false);
+	// 중단으로 실행되지 못한 pending 호출이 남아도, 사용자가 다음 턴으로 넘어간 런은 끝난 것으로 본다.
+	const skipped = tool("pending", "bash", { command: "echo skipped" });
+	expect(runSettled({ members: [done, skipped], closed: false })).toBe(false);
+	expect(runSettled({ members: [done, skipped], closed: true })).toBe(true);
 });
 
 test("로드맵 행은 트랙·완료 카운트·단계 요약을 한 행에 보여 준다", () => {
@@ -100,4 +107,11 @@ test("로드맵 행은 끝난 런에서 마지막 단계 요약을 남긴다", (
 	const html = renderToStaticMarkup(<ToolProgressRow members={members} version={1} />);
 	expect(html).toContain("2/2");
 	expect(html).toContain("README.md");
+});
+
+test("힌트 바 라벨은 지금 화면의 진행 모드를 이름으로 보여 준다", () => {
+	// 다음 모드가 아니라 현재 모드: 'Roadmap'을 보고 있으면 실제로 로드맵 보기다.
+	expect(progressHint("standard")).toBe("All tools");
+	expect(progressHint("running")).toBe("Running tools");
+	expect(progressHint("roadmap")).toBe("Roadmap");
 });

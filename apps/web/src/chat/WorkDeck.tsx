@@ -5,6 +5,7 @@ import { useNow } from "../lib/hooks.ts";
 import { useSettings } from "../lib/settings.ts";
 import { openSubagent, runCommandUi, startDesktopUpdate, useApp } from "../state/app.ts";
 import { useUi } from "../state/ui.ts";
+import { progressHint } from "./progress.ts";
 import type { SideState } from "./protocol.ts";
 
 /** Running subagents above the composer (TUI T152), minus those already shown as running DAG nodes (T153). */
@@ -170,9 +171,9 @@ export function Hints({ busy, hasText, hasQueue }: { busy: boolean; hasText: boo
 	const show = useSettings((s) => s.showHints);
 	const toolsProgress = useSettings((s) => s.toolsProgress);
 	if (!show) return null;
-	// TUI와 같이 Ctrl+G 힌트는 항상 보인다(라벨은 다음 모드); 표준 나열 모드에서는 Ctrl+O가 빠진다 —
-	// 도구 호출이 요약되는 동안에는 접을 나열이 없기 때문이다.
-	const progressLabel = toolsProgress === "standard" ? "Running tools" : toolsProgress === "running" ? "Roadmap" : "All tools";
+	// TUI와 같이 Ctrl+G 힌트는 항상 보이고 지금 화면의 모드를 이름으로 보여 준다(다음 모드가 아니다);
+	// 표준 나열 모드에서는 Ctrl+O가 빠진다 — 도구 호출이 요약되는 동안에는 접을 나열이 없기 때문이다.
+	const progressLabel = progressHint(toolsProgress);
 	const hints = [
 		...(hasText || !hasQueue ? [{ keys: "Enter", label: busy ? "steer" : "보내기" }] : [{ keys: "Enter", label: "대기 메시지 지금 보내기" }, { keys: "↓", label: "대기 메시지 고치기" }]),
 		{ keys: "Shift+Tab", label: "추론" },
