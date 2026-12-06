@@ -84,8 +84,8 @@ test("로드맵 트랙은 턴의 모든 호출이 끝났을 때만 그린다", (
 	const running = tool("running", "bash", { command: "sleep 5" });
 	const done = tool("done", "bash", { command: "ls" });
 	expect(runSettled({ members: [done, running], closed: false })).toBe(false);
-	// 사용자가 다음 턴으로 넘어갔으면 도는 호출이 남아 있어도 그 턴은 끝난 것으로 본다(한 번 나타난 트랙은 유지).
-	expect(runSettled({ members: [done, running], closed: true })).toBe(true);
+	// 도는 호출이 남아 있으면 steer로 프롬프트가 끼어들었어도 그 턴은 열려 있다(한 번 나타난 트랙은 sticky로 유지).
+	expect(runSettled({ members: [done, running], closed: true })).toBe(false);
 	running.status = "done";
 	expect(runSettled({ members: [done, running], closed: false })).toBe(true);
 	expect(runSettled({ members: [], closed: false })).toBe(false);
@@ -113,6 +113,34 @@ test("로드맵 행은 끝난 런에서 마지막 단계 요약을 남긴다", (
 	const html = renderToStaticMarkup(<ToolProgressRow members={members} version={1} />);
 	expect(html).toContain("2/2");
 	expect(html).toContain("README.md");
+});
+
+test("호스트 깨움(nudge)도 다음 턴의 트랙을 시작한다", () => {
+	// 서브에이전트 완료 깨움은 사용자 메시지 없이 새 턴을 연다: 두 턴이 한 트랙으로 합쳐지면 안 된다.
+	const call = (id: string) => ({ ...tool("done"), id, callId: id });
+	const blocks = new Map<string, { kind: string } | undefined>([
+		["t1", call("t1")],
+		["n1", { kind: "nudge" }],
+		["t2", call("t2")],
+		["t3", call("t3")],
+	]);
+	const runs = buildProgressRuns(["t1", "n1", "t2", "t3"], blocks);
+	expect(runs.get("t1")?.members.map((m) => m.id)).toEqual(["t1"]);
+	expect(runs.get("t1")?.closed).toBe(true);
+	expect(runs.get("t2")?.members.map((m) => m.id)).toEqual(["t2", "t3"]);
+});
+
+test("스레드가 유휴면 마지막 런은 닫힌 것으로 본다", () => {
+	// 중단으로 pending 호출이 남아도, 진행 중인 런이 없으면 그 턴은 끝난 것이므로 행이 나와야 한다.
+	const skipped = { ...tool("pending", "bash", { command: "echo skipped" }), id: "k1", callId: "k1" };
+	const blocks = new Map<string, { kind: string } | undefined>([["k1", skipped]]);
+	const live = buildProgressRuns(["k1"], blocks).get("k1");
+	expect(live?.closed).toBe(false);
+	const closed = buildProgressRuns(["k1"], blocks, true).get("k1");
+	expect(closed?.closed).toBe(true);
+	// 유휴 상태(닫힘) + 끝나지 않은 호출 = 한 번도 안착하지 못한 턴도 행을 남긴다.
+	const idle = buildProgressRuns(["k1"], blocks, true).get("k1");
+	expect(runSettled({ members: [skipped], closed: idle?.closed ?? false })).toBe(true);
 });
 
 test("힌트 바 라벨은 지금 화면의 진행 모드를 이름으로 보여 준다", () => {

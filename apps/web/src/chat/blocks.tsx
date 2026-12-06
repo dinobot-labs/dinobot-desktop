@@ -347,9 +347,11 @@ export const ToolProgressRow = memo(function ToolProgressRow({ members, version 
 	const failed = members.filter((m) => m.status === "error").length;
 	const marks = members.map((m) => <StatusMark key={m.id} kind={TOOL_STATUS[m.status] ?? "pending"} size={11} title={toolSummary(m)} />);
 	const track = marks.length > ROADMAP_MAX_MARKS ? [...marks.slice(0, ROADMAP_MAX_MARKS - 3), <span key="gap" className="text-fg-3">…</span>, ...marks.slice(-2)] : marks;
+	// 대표 단계: 지금 도는 호출 → 실패한 호출 → 마지막 호출. 열린 트랙에서는 "무엇이 진행 중인지"가 먼저다.
+	const active = members.find((m) => m.status === "running" || m.status === "pending");
 	const failedMember = members.find((m) => m.status === "error");
 	const last = members.at(-1);
-	const step = failedMember ? toolSummary(failedMember) : last ? toolSummary(last) : "";
+	const step = active ? toolSummary(active) : failedMember ? toolSummary(failedMember) : last ? toolSummary(last) : "";
 	return (
 		<div className="flex flex-col gap-1 rounded-md border border-line bg-surface px-3 py-2 font-sans text-xs" data-testid="tool-progress">
 			<div className="flex min-w-0 items-center gap-2">

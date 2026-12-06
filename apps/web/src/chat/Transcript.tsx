@@ -9,7 +9,7 @@ import { AgentRow, AssistantHeader, GROUP_VERB, NoticeRow, NudgeRow, SubagentRow
 import type { ToolBlock } from "./model.ts";
 import type { BlockView } from "./protocol.ts";
 import type { ChatSession } from "./session.ts";
-import { buildProgressRuns, runSettled } from "./progress.ts";
+import { buildProgressRuns, hiddenInRunning, runSettled } from "./progress.ts";
 import { MemoryRecall } from "./MemoryRecall.tsx";
 import { WorkingAgreements } from "./WorkingAgreements.tsx";
 import { Welcome } from "./Welcome.tsx";
@@ -17,11 +17,26 @@ import { Welcome } from "./Welcome.tsx";
 export const SessionContext = createContext<ChatSession | null>(null);
 export const useChatSession = () => useContext(SessionContext);
 
+/** 진행 보기에서 이 호출의 행이 지금 화면에 있는가: 실행 중 보기는 끝난 호출을 지우고, 로드맵은 트랙이 보일 때만. */
+function visibleCall(
+	block: BlockView,
+	mode: "standard" | "running" | "roadmap",
+	runs: Map<string, { members: ToolBlock[]; closed: boolean }> | undefined,
+	shown: ReadonlySet<string>,
+): boolean {
+	if (block.kind !== "tool") return false;
+	if (mode === "running") return !hiddenInRunning(block);
+	const run = runs?.get(block.id);
+	if (run === undefined) return false;
+	const head = run.members[0];
+	return head !== undefined && (runSettled(run) || shown.has(head.callId));
+}
+
 /** Blocks the agent produced share one header per run of assistant output (between user turns and notices). */
 const isAgentOutput = (b: BlockView | undefined) => b !== undefined && b.kind !== "user" && b.kind !== "nudge" && !(b.kind === "notice" && b.level !== "error");
 const groupable = (b: BlockView | undefined): b is ToolBlock => b?.kind === "tool" && b.name in GROUP_VERB && b.status !== "error";
-/** 도구 진행 보기가 숨기는 행: 완료·취소된 호출과 정착된 생각 (실패는 항상 남는다). */
-const settledTool = (b: BlockView | undefined): boolean => b?.kind === "tool" && (b.status === "done" || b.status === "cancelled");
+/** 도구 진행 보기가 숨기는 행: 완료·취소된 호출 (실패는 항상 남는다) — 판정은 progress.ts의 한 곳에서 온다. */
+const settledTool = (b: BlockView | undefined): boolean => b?.kind === "tool" && hiddenInRunning(b);
 
 function blockText(b: BlockView): string {
 	switch (b.kind) {
@@ -166,10 +181,15 @@ export function Transcript({ session, keyboard = true }: { session: ChatSession;
 
 	/**
 	 * 로드맵 진행 행(TUI roadmap 모드): 연속된 도구 호출 전체를 하나의 트랙으로 접는다. 사이의 정착된 생각은
-	 * 런의 일부로 건너뛰고, 스트리밍 생각·서브에이전트는 런을 끊는다. 머리 도구의 id가 키가 된다.
+	 * 런의 일부로 건너뛰고, 사용자 메시지·호스트 깨움이 런을 끊는다. 스레드에 진행 중인 런이 없으면 마지막 런은
+	 * 닫힌 것으로 본다(중단으로 남은 pending 호출이 그 턴을 영영 숨기지 않게).
 	 */
-	const progressRuns = useMemo(() => (toolsProgress === "roadmap" ? buildProgressRuns(order, session.blocks) : undefined), [toolsProgress, order, session.version]);
-	/** 한 번 나타난 로드맵 트랙의 머리 id: 같은 턴에 호출이 더 생겨도 행이 사라지지 않게 한다(깜빡임 방지). */
+	const progressRuns = useMemo(
+		() => (toolsProgress === "roadmap" ? buildProgressRuns(order, session.blocks, side.run === undefined) : undefined),
+		[toolsProgress, order, session.version, side.run === undefined],
+	);
+	/** 한 번 나타난 로드맵 트랙의 머리 식별자: 같은 턴에 호출이 더 생겨도 행이 사라지지 않게 한다(깜빡임 방지).
+	 * 스냅샷 재접속은 블록 id를 새로 만들므로, 재생해도 같은 값이 복원되는 `callId`로 기억한다. */
 	const shownRuns = useRef(new Set<string>());
 
 	const userIndexes = useMemo(() => order.flatMap((id, i) => (session.blocks.get(id)?.kind === "user" ? [i] : [])), [order, session.version]);
@@ -266,7 +286,8 @@ export function Transcript({ session, keyboard = true }: { session: ChatSession;
 				const next = session.blocks.get(order[index + 1] ?? "");
 				if (next?.kind === "thinking") return null; // folded into the last of the run
 				// 진행 보기에서는 도구 런 사이에 낀 정착된 생각만 숨긴다(트랙을 잇기 위해); 그 밖의 생각은 그대로 남는다.
-				if (toolsProgress !== "standard" && !block.streaming && next?.kind === "tool") return null;
+				// 그 런의 행이 아직 화면에 없으면 생각을 지우지 않는다 — 지우면 트랙이 나타날 때까지 내용이 빈다.
+				if (toolsProgress !== "standard" && !block.streaming && next?.kind === "tool" && visibleCall(next, toolsProgress, progressRuns, shownRuns.current)) return null;
 				const earlier: string[] = [];
 				for (let j = index - 1; j >= 0; j--) {
 					const b = session.blocks.get(order[j] ?? "");
@@ -287,10 +308,10 @@ export function Transcript({ session, keyboard = true }: { session: ChatSession;
 					if (run.members.length === 0) return null;
 					// 끝난 턴만 한 줄로 남긴다. 한 번 나타난 트랙은 같은 턴에 호출이 더 생겨도 사라지지 않는다 —
 					// 호출이 끝날 때마다 행이 나타났다 사라지면 화면이 깜빡이기 때문이다.
-					const head = run.members[0]?.id;
+					const head = run.members[0];
 					if (head === undefined) return null;
-					if (!runSettled(run) && !shownRuns.current.has(head)) return null;
-					shownRuns.current.add(head);
+					if (!runSettled(run) && !shownRuns.current.has(head.callId)) return null;
+					shownRuns.current.add(head.callId);
 					return <ToolProgressRow members={run.members} version={block.version} />;
 				}
 				const group = groups.get(block.id);
@@ -390,10 +411,10 @@ export function Transcript({ session, keyboard = true }: { session: ChatSession;
 										key={item.key}
 										data-index={item.index}
 										ref={virtualizer.measureElement}
-										className={cn("absolute right-6 left-6", agent ? "pl-9" : "", body === null && !startsGroup ? "" : startsGroup ? "pt-6" : block.kind === "user" ? "pt-6" : "pt-2.5")}
+										className={cn("absolute right-6 left-6", agent ? "pl-9" : "", body === null ? "" : startsGroup ? "pt-6" : block.kind === "user" ? "pt-6" : "pt-2.5")}
 										style={{ transform: `translateY(${item.start + 24}px)` }}
 									>
-										{startsGroup ? <AssistantHeader /> : null}
+										{body !== null && startsGroup ? <AssistantHeader /> : null}
 										{body}
 									</div>
 								);
