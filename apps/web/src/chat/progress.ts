@@ -32,7 +32,7 @@ export function buildProgressRuns(order: readonly string[], blocks: ReadonlyMap<
 /** 로드맵 트랙이 숨기지 않는 상태: 실패와 취소는 끝나고 나서도 보인다. */
 export const hiddenInRunning = (block: ToolBlock): boolean => block.status === "done" || block.status === "cancelled";
 
-/** 턴의 모든 호출이 끝났는가: 로드맵 트랙은 이때만 그린다(도는 턴은 줄을 남기지 않는다). */
+/** 호출 하나가 끝났는가: 로드맵 트랙은 턴의 모든 호출이 이 상태가 되면 처음 나타난다. */
 export const turnSettled = (block: ToolBlock): boolean => block.status === "done" || block.status === "error" || block.status === "cancelled";
 
 /**
