@@ -337,40 +337,28 @@ export const GROUP_VERB: Record<string, [string, string]> = {
 };
 
 /**
- * 로드맵 진행 행 (TUI의 roadmap 모드와 같은 요약): 연속된 도구 호출을 상태 마크 트랙 한 줄로 접는다.
- * 실행 중인 런 위에는 Todo 트랙도 함께 보여 준다.
+ * 로드맵 진행 행 (TUI의 roadmap 모드와 같은 요약): 끝난 턴의 도구 호출을 상태 마크 트랙 한 줄로 접는다.
+ * 아직 도는 턴은 Transcript가 아예 그리지 않는다 — 이 보기는 각 턴이 무엇으로 끝났는지만 남긴다.
  */
 const ROADMAP_MAX_MARKS = 12;
 
-export const ToolProgressRow = memo(function ToolProgressRow({ members, todos, now }: { members: ToolBlock[]; version: number; todos: { content: string; status: string }[]; now: number }) {
-	const active = members.some((m) => m.status === "running" || m.status === "pending");
+export const ToolProgressRow = memo(function ToolProgressRow({ members, version }: { members: ToolBlock[]; version: number }) {
 	const done = members.filter((m) => m.status === "done").length;
 	const failed = members.filter((m) => m.status === "error").length;
 	const marks = members.map((m) => <StatusMark key={m.id} kind={CALL_STATUS[m.status] ?? "pending"} size={11} title={toolSummary(m)} />);
 	const track = marks.length > ROADMAP_MAX_MARKS ? [...marks.slice(0, ROADMAP_MAX_MARKS - 3), <span key="gap" className="text-fg-3">…</span>, ...marks.slice(-2)] : marks;
-	const current = members.find((m) => m.status === "running") ?? members.find((m) => m.status === "pending");
 	const failedMember = members.find((m) => m.status === "error");
-	const step = current ? toolSummary(current) : failedMember ? toolSummary(failedMember) : (members.at(-1) ? toolSummary(members.at(-1)!) : "");
-	const todoDone = todos.filter((t) => t.status === "completed").length;
-	const todoCurrent = todos.find((t) => t.status === "in_progress") ?? todos.find((t) => t.status === "pending");
-	const todoTrack = todos.map((t, i) => <StatusMark key={i} kind={t.status === "completed" ? "done" : t.status === "in_progress" ? "running" : t.status === "cancelled" ? "skipped" : "pending"} size={11} title={t.content} />);
+	const last = members.at(-1);
+	const step = failedMember ? toolSummary(failedMember) : last ? toolSummary(last) : "";
 	return (
 		<div className="flex flex-col gap-1 rounded-md border border-line bg-surface px-3 py-2 font-sans text-xs" data-testid="tool-progress">
-			{active && todos.length ? (
-				<div className="flex min-w-0 items-center gap-2">
-					<span className="flex shrink-0 items-center gap-1">{todoTrack}</span>
-					<span className="shrink-0 font-mono text-fg-3">{todoDone}/{todos.length}</span>
-					{todoCurrent ? <span className="min-w-0 truncate font-medium text-fg-2">{todoCurrent.content}</span> : null}
-				</div>
-			) : null}
 			<div className="flex min-w-0 items-center gap-2">
 				<span className="flex shrink-0 items-center gap-1">{track}</span>
 				<span className="shrink-0 font-mono text-fg-3">
 					{done}/{members.length}
 					{failed ? <span className="text-status-failed-fg"> · {failed} 실패</span> : null}
 				</span>
-				{current ? <Shimmer className="min-w-0 truncate font-medium text-status-running-fg">{step}</Shimmer> : <span className="min-w-0 truncate text-fg-3">{step}</span>}
-				{active && current?.startedAt ? <span className="shrink-0 font-mono text-micro text-fg-3">{formatDuration(now - current.startedAt)}</span> : null}
+				<span className="min-w-0 truncate text-fg-3">{step}</span>
 			</div>
 		</div>
 	);

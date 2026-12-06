@@ -9,7 +9,7 @@ import { AgentRow, AssistantHeader, GROUP_VERB, NoticeRow, NudgeRow, SubagentRow
 import type { ToolBlock } from "./model.ts";
 import type { BlockView } from "./protocol.ts";
 import type { ChatSession } from "./session.ts";
-import { buildProgressRuns } from "./progress.ts";
+import { buildProgressRuns, runSettled } from "./progress.ts";
 import { MemoryRecall } from "./MemoryRecall.tsx";
 import { WorkingAgreements } from "./WorkingAgreements.tsx";
 import { Welcome } from "./Welcome.tsx";
@@ -282,7 +282,8 @@ export function Transcript({ session, keyboard = true }: { session: ChatSession;
 				if (toolsProgress === "roadmap" && progressRuns !== undefined) {
 					const run = progressRuns.get(block.id);
 					if (run === undefined) return null;
-					if (run.length) return <ToolProgressRow members={run} version={block.version} todos={session.side.todos} now={now} />;
+					// 끝난 턴만 한 줄로 남긴다: 아직 도는 턴은 흔적 없이 사라지고, 마지막 호출이 끝날 때 나타난다.
+					if (runSettled(run)) return <ToolProgressRow members={run} version={block.version} />;
 				}
 				const group = groups.get(block.id);
 				if (group === null) return null;

@@ -27,6 +27,12 @@ export function buildProgressRuns(order: readonly string[], blocks: ReadonlyMap<
 /** 로드맵 트랙이 숨기지 않는 상태: 실패와 취소는 끝나고 나서도 보인다. */
 export const hiddenInRunning = (block: ToolBlock): boolean => block.status === "done" || block.status === "cancelled";
 
+/** 턴의 모든 호출이 끝났는가: 로드맵 트랙은 이때만 그린다(도는 턴은 줄을 남기지 않는다). */
+export const turnSettled = (block: ToolBlock): boolean => block.status === "done" || block.status === "error" || block.status === "cancelled";
+
+/** 이 런이 로드맵 행을 남기는가: 비어 있지 않고 모든 호출이 끝난 턴만 한 줄이 된다. */
+export const runSettled = (run: readonly ToolBlock[]): boolean => run.length > 0 && run.every(turnSettled);
+
 /** Ctrl+G 사이클: 기본 → 실행 중만 → 로드맵 → 기본. */
 export function nextToolProgress(current: "standard" | "running" | "roadmap"): "standard" | "running" | "roadmap" {
 	return current === "standard" ? "running" : current === "running" ? "roadmap" : "standard";

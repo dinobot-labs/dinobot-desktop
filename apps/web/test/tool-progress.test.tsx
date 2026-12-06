@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ToolProgressRow } from "../src/chat/blocks.tsx";
 import type { ToolBlock } from "../src/chat/model.ts";
-import { buildProgressRuns, hiddenInRunning, nextToolProgress } from "../src/chat/progress.ts";
+import { buildProgressRuns, hiddenInRunning, nextToolProgress, runSettled, turnSettled } from "../src/chat/progress.ts";
 import { loadSettings, normalizeToolProgress } from "../src/lib/settings.ts";
 
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
@@ -72,24 +72,32 @@ test("로드맵 런은 한 턴의 도구를 하나로 묶고 생각·답변은 �
 	expect(runs.has("user-1")).toBe(false);
 });
 
-test("로드맵 행은 트랙·완료 카운트·현재 단계를 한 행에 보여 주고 Todo 트랙을 함께 보여 준다", () => {
-	const members = [tool("done"), tool("done"), tool("error", "bash", { command: "exit 1" }), tool("running", "read", { path: "src/tui/screen.ts" })];
-	const html = renderToStaticMarkup(
-		<ToolProgressRow members={members} version={1} todos={[{ content: "코드 읽기", status: "completed" }, { content: "모드 추가", status: "in_progress" }]} now={1001} />,
-	);
+test("로드맵 트랙은 턴의 모든 호출이 끝났을 때만 그린다", () => {
+	expect(turnSettled(tool("done"))).toBe(true);
+	expect(turnSettled(tool("error"))).toBe(true);
+	expect(turnSettled(tool("cancelled"))).toBe(true);
+	expect(turnSettled(tool("running"))).toBe(false);
+	expect(turnSettled(tool("pending"))).toBe(false);
+	// Transcript가 행을 그리는 조건 그대로: 하나라도 도는 중이면 그 턴은 줄을 남기지 않는다.
+	const running = tool("running", "bash", { command: "sleep 5" });
+	expect(runSettled([tool("done", "bash", { command: "ls" }), running])).toBe(false);
+	running.status = "done";
+	expect(runSettled([tool("done", "bash", { command: "ls" }), running])).toBe(true);
+	expect(runSettled([])).toBe(false);
+});
+
+test("로드맵 행은 트랙·완료 카운트·단계 요약을 한 행에 보여 준다", () => {
+	const members = [tool("done"), tool("done"), tool("error", "bash", { command: "exit 1" }), tool("cancelled", "read", { path: "src/tui/screen.ts" })];
+	const html = renderToStaticMarkup(<ToolProgressRow members={members} version={1} />);
 	expect(html).toContain("2/4");
 	expect(html).toContain("1 실패");
-	expect(html).toContain("src/tui/screen.ts");
-	expect(html).toContain("1/2");
-	expect(html).toContain("모드 추가");
-	// 실패·실행 중 마크는 트랙에 타이틀로 요약을 남긴다.
+	// 실패한 호출의 요약이 대표 단계로 남는다.
 	expect(html).toContain("exit 1");
 });
 
-test("로드맵 행은 끝난 런에서 마지막 단계 요약을 남기고 Todo 트랙은 숨긴다", () => {
+test("로드맵 행은 끝난 런에서 마지막 단계 요약을 남긴다", () => {
 	const members = [tool("done", "bash", { command: "ls" }), tool("done", "read", { path: "README.md" })];
-	const html = renderToStaticMarkup(<ToolProgressRow members={members} version={1} todos={[{ content: "코드 읽기", status: "completed" }]} now={1001} />);
+	const html = renderToStaticMarkup(<ToolProgressRow members={members} version={1} />);
 	expect(html).toContain("2/2");
 	expect(html).toContain("README.md");
-	expect(html).not.toContain("코드 읽기");
 });

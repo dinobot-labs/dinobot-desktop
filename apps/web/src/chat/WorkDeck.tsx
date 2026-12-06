@@ -172,13 +172,13 @@ export function Hints({ busy, hasText, hasQueue }: { busy: boolean; hasText: boo
 	if (!show) return null;
 	// TUI와 같이 Ctrl+G 힌트는 항상 보인다(라벨은 다음 모드); 표준 나열 모드에서는 Ctrl+O가 빠진다 —
 	// 도구 호출이 요약되는 동안에는 접을 나열이 없기 때문이다.
-	const progressLabel = toolsProgress === "standard" ? "실행 중 도구" : toolsProgress === "running" ? "Roadmap" : "전체 도구";
+	const progressLabel = toolsProgress === "standard" ? "Running tools" : toolsProgress === "running" ? "Roadmap" : "All tools";
 	const hints = [
 		...(hasText || !hasQueue ? [{ keys: "Enter", label: busy ? "steer" : "보내기" }] : [{ keys: "Enter", label: "대기 메시지 지금 보내기" }, { keys: "↓", label: "대기 메시지 고치기" }]),
 		{ keys: "Shift+Tab", label: "추론" },
 		{ keys: "Shift+Enter", label: "줄바꿈" },
 		...(busy ? [{ keys: "Esc", label: "멈추기" }] : []),
-		...(toolsProgress === "standard" ? [{ keys: "Ctrl+O", label: "도구" }] : []),
+		...(toolsProgress === "standard" ? [{ keys: "Ctrl+O", label: "Expanded" }] : []),
 		{ keys: "Ctrl+G", label: progressLabel },
 		{ keys: "Ctrl+E", label: "생각" },
 		{ keys: "Ctrl+/", label: "단축키" },
