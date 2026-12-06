@@ -62,6 +62,11 @@ function useShortcuts() {
 				e.preventDefault();
 				const s = useSettings.getState();
 				s.set({ toolsExpanded: !s.toolsExpanded });
+			} else if (k === "g" && !e.shiftKey) {
+				// Ctrl+G: 도구 진행 보기 순환 (TUI와 같은 standard → running → roadmap).
+				e.preventDefault();
+				const s = useSettings.getState();
+				s.set({ toolsProgress: s.toolsProgress === "standard" ? "running" : s.toolsProgress === "running" ? "roadmap" : "standard" });
 			} else if (k === "e" && !e.shiftKey) {
 				e.preventDefault();
 				const s = useSettings.getState();

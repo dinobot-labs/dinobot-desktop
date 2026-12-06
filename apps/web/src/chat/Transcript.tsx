@@ -5,10 +5,11 @@ import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, 
 import { useNow, useSession } from "../lib/hooks.ts";
 import { useSettings } from "../lib/settings.ts";
 import { useUi } from "../state/ui.ts";
-import { AgentRow, AssistantHeader, GROUP_VERB, NoticeRow, NudgeRow, SubagentRow, ThinkingRow, ToolGroupRow, ToolRow, UserRow } from "./blocks.tsx";
+import { AgentRow, AssistantHeader, GROUP_VERB, NoticeRow, NudgeRow, SubagentRow, ThinkingRow, ToolGroupRow, ToolProgressRow, ToolRow, UserRow } from "./blocks.tsx";
 import type { ToolBlock } from "./model.ts";
 import type { BlockView } from "./protocol.ts";
 import type { ChatSession } from "./session.ts";
+import { buildProgressRuns } from "./progress.ts";
 import { MemoryRecall } from "./MemoryRecall.tsx";
 import { WorkingAgreements } from "./WorkingAgreements.tsx";
 import { Welcome } from "./Welcome.tsx";
@@ -19,6 +20,8 @@ export const useChatSession = () => useContext(SessionContext);
 /** Blocks the agent produced share one header per run of assistant output (between user turns and notices). */
 const isAgentOutput = (b: BlockView | undefined) => b !== undefined && b.kind !== "user" && b.kind !== "nudge" && !(b.kind === "notice" && b.level !== "error");
 const groupable = (b: BlockView | undefined): b is ToolBlock => b?.kind === "tool" && b.name in GROUP_VERB && b.status !== "error";
+/** 도구 진행 보기가 숨기는 행: 완료·취소된 호출과 정착된 생각 (실패는 항상 남는다). */
+const settledTool = (b: BlockView | undefined): boolean => b?.kind === "tool" && (b.status === "done" || b.status === "cancelled");
 
 function blockText(b: BlockView): string {
 	switch (b.kind) {
@@ -67,6 +70,7 @@ export function Transcript({ session, keyboard = true }: { session: ChatSession;
 	const { order, side } = session;
 	const thinkingExpanded = useSettings((s) => s.thinkingExpanded);
 	const toolsExpanded = useSettings((s) => s.toolsExpanded);
+	const toolsProgress = useSettings((s) => s.toolsProgress);
 	const now = useNow(Boolean(side.run), 1000);
 	const scroller = useRef<HTMLDivElement>(null);
 	const inner = useRef<HTMLDivElement>(null);
@@ -159,6 +163,12 @@ export function Transcript({ session, keyboard = true }: { session: ChatSession;
 		flush();
 		return map;
 	}, [order, session.version]);
+
+	/**
+	 * 로드맵 진행 행(TUI roadmap 모드): 연속된 도구 호출 전체를 하나의 트랙으로 접는다. 사이의 정착된 생각은
+	 * 런의 일부로 건너뛰고, 스트리밍 생각·서브에이전트는 런을 끊는다. 머리 도구의 id가 키가 된다.
+	 */
+	const progressRuns = useMemo(() => (toolsProgress === "roadmap" ? buildProgressRuns(order, session.blocks) : undefined), [toolsProgress, order, session.version]);
 
 	const userIndexes = useMemo(() => order.flatMap((id, i) => (session.blocks.get(id)?.kind === "user" ? [i] : [])), [order, session.version]);
 	const matches = useMemo(() => {
@@ -253,6 +263,8 @@ export function Transcript({ session, keyboard = true }: { session: ChatSession;
 			case "thinking": {
 				const next = session.blocks.get(order[index + 1] ?? "");
 				if (next?.kind === "thinking") return null; // folded into the last of the run
+				// 진행 보기에서는 도구 런 사이에 낀 정착된 생각만 숨긴다(트랙을 잇기 위해); 그 밖의 생각은 그대로 남는다.
+				if (toolsProgress !== "standard" && !block.streaming && next?.kind === "tool") return null;
 				const earlier: string[] = [];
 				for (let j = index - 1; j >= 0; j--) {
 					const b = session.blocks.get(order[j] ?? "");
@@ -262,6 +274,16 @@ export function Transcript({ session, keyboard = true }: { session: ChatSession;
 				return <ThinkingRow key={String(thinkingExpanded)} block={block} version={block.version} earlier={earlier} expanded={thinkingExpanded} />;
 			}
 			case "tool": {
+				if (toolsProgress === "running") {
+					// 완료·취소된 호출은 잡음이다: 행 자체를 지우고, 살아 있는 호출은 한 줄(접힌) 요약만 남긴다.
+					if (settledTool(block)) return null;
+					return <ToolRow block={block} version={block.version} now={block.status === "running" ? now : 0} expanded={false} />;
+				}
+				if (toolsProgress === "roadmap" && progressRuns !== undefined) {
+					const run = progressRuns.get(block.id);
+					if (run === undefined) return null;
+					if (run.length) return <ToolProgressRow members={run} version={block.version} todos={session.side.todos} now={now} />;
+				}
 				const group = groups.get(block.id);
 				if (group === null) return null;
 				if (group) return <ToolGroupRow members={group} now={now} expanded={toolsExpanded} />;

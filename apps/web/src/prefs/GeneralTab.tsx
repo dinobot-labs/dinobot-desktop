@@ -2,7 +2,7 @@ import { resolveLanguage } from "@dinobot/ui/i18n";
 import { Button, cn, DinoMark, Input, SPECIES, SPECIES_IDS, type SpeciesId, Switch } from "@dinobot/ui";
 import { IconFolder } from "@tabler/icons-react";
 import { desktop, isDesktop } from "../lib/bridge.ts";
-import { type ThemeSetting, useSettings } from "../lib/settings.ts";
+import { type ThemeSetting, useSettings, TOOL_PROGRESS_OPTIONS } from "../lib/settings.ts";
 import { Row, Section } from "./kit.tsx";
 import { BrowserLoginImport } from "./BrowserLoginImport.tsx";
 import { useMemo } from "react";
@@ -108,6 +108,9 @@ export function GeneralTab() {
 					</Row>
 					<Row label="도구 결과 펼쳐 보기" hint="Ctrl+O. 도구 호출의 출력을 처음부터 펼쳐 둬요">
 						<Switch checked={s.toolsExpanded} onCheckedChange={(v) => s.set({ toolsExpanded: v })} />
+					</Row>
+					<Row label="도구 진행 보기" hint="Ctrl+G. 완료된 호출을 숨기거나 진행 트랙 한 줄로 요약해요">
+						<Segmented value={s.toolsProgress} options={[...TOOL_PROGRESS_OPTIONS]} onChange={(toolsProgress) => s.set({ toolsProgress })} />
 					</Row>
 					<Row label="단축키 안내 줄" hint="입력창 아래 상황별 단축키">
 						<Switch checked={s.showHints} onCheckedChange={(v) => s.set({ showHints: v })} />
