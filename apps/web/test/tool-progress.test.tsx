@@ -83,16 +83,16 @@ test("로드맵 트랙은 턴의 모든 호출이 끝났을 때만 그린다", (
 	// Transcript가 행을 그리는 조건 그대로: 끝난 턴(또는 사용자가 넘어간 턴)만 줄을 남긴다.
 	const running = tool("running", "bash", { command: "sleep 5" });
 	const done = tool("done", "bash", { command: "ls" });
-	expect(runSettled({ members: [done, running], closed: false })).toBe(false);
+	expect(runSettled({ members: [done, running], closed: false, live: true })).toBe(false);
 	// 도는 호출이 남아 있으면 steer로 프롬프트가 끼어들었어도 그 턴은 열려 있다(한 번 나타난 트랙은 sticky로 유지).
-	expect(runSettled({ members: [done, running], closed: true })).toBe(false);
+	expect(runSettled({ members: [done, running], closed: true, live: true })).toBe(false);
 	running.status = "done";
-	expect(runSettled({ members: [done, running], closed: false })).toBe(true);
-	expect(runSettled({ members: [], closed: false })).toBe(false);
+	expect(runSettled({ members: [done, running], closed: false, live: true })).toBe(true);
+	expect(runSettled({ members: [], closed: false, live: false })).toBe(false);
 	// 중단으로 실행되지 못한 pending 호출이 남아도, 사용자가 다음 턴으로 넘어간 런은 끝난 것으로 본다.
 	const skipped = tool("pending", "bash", { command: "echo skipped" });
-	expect(runSettled({ members: [done, skipped], closed: false })).toBe(false);
-	expect(runSettled({ members: [done, skipped], closed: true })).toBe(true);
+	expect(runSettled({ members: [done, skipped], closed: false, live: true })).toBe(false);
+	expect(runSettled({ members: [done, skipped], closed: true, live: true })).toBe(true);
 });
 
 test("로드맵 행은 트랙·완료 카운트·단계 요약을 한 행에 보여 준다", () => {
@@ -115,6 +115,15 @@ test("로드맵 행은 끝난 런에서 마지막 단계 요약을 남긴다", (
 	expect(html).toContain("README.md");
 });
 
+test("런이 끝난 턴에 running 잔여가 있어도 그 트랙은 나타난다", () => {
+	// 중단으로 결과가 끝내 오지 않으면 호출이 running인 채 턴이 끝난다: 지난 턴이므로 줄을 남긴다.
+	const stuck = tool("running", "bash", { command: "sleep 999" });
+	// 스레드가 그 턴을 아직 돌리고 있으면(live) 그 호출을 지켜보는 중이라 트랙을 붙잡는다.
+	expect(runSettled({ members: [stuck], closed: false, live: true })).toBe(false);
+	// 런이 끝나 idle이 되면 같은 호출은 이력이다.
+	expect(runSettled({ members: [stuck], closed: true, live: false })).toBe(true);
+});
+
 test("호스트 깨움(nudge)도 다음 턴의 트랙을 시작한다", () => {
 	// 서브에이전트 완료 깨움은 사용자 메시지 없이 새 턴을 연다: 두 턴이 한 트랙으로 합쳐지면 안 된다.
 	const call = (id: string) => ({ ...tool("done"), id, callId: id });
@@ -134,13 +143,14 @@ test("스레드가 유휴면 마지막 런은 닫힌 것으로 본다", () => {
 	// 중단으로 pending 호출이 남아도, 진행 중인 런이 없으면 그 턴은 끝난 것이므로 행이 나와야 한다.
 	const skipped = { ...tool("pending", "bash", { command: "echo skipped" }), id: "k1", callId: "k1" };
 	const blocks = new Map<string, { kind: string } | undefined>([["k1", skipped]]);
-	const live = buildProgressRuns(["k1"], blocks).get("k1");
-	expect(live?.closed).toBe(false);
-	const closed = buildProgressRuns(["k1"], blocks, true).get("k1");
-	expect(closed?.closed).toBe(true);
-	// 유휴 상태(닫힘) + 끝나지 않은 호출 = 한 번도 안착하지 못한 턴도 행을 남긴다.
-	const idle = buildProgressRuns(["k1"], blocks, true).get("k1");
-	expect(runSettled({ members: [skipped], closed: idle?.closed ?? false })).toBe(true);
+	const running = buildProgressRuns(["k1"], blocks, true).get("k1");
+	expect(running?.closed).toBe(false);
+	expect(running?.live).toBe(true);
+	const idle = buildProgressRuns(["k1"], blocks).get("k1");
+	expect(idle?.closed).toBe(true);
+	expect(idle?.live).toBe(false);
+	// 유휴(닫힘)면 끝나지 않은 호출이 있어도 그 턴은 행을 남긴다.
+	expect(runSettled({ members: [skipped], closed: idle?.closed ?? false, live: idle?.live ?? false })).toBe(true);
 });
 
 test("힌트 바 라벨은 지금 화면의 진행 모드를 이름으로 보여 준다", () => {

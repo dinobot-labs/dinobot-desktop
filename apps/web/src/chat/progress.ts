@@ -1,7 +1,11 @@
 import type { ToolBlock } from "./model.ts";
 
-/** 한 턴의 트랙: 그 턴의 도구 호출 전부와, 사용자가 이미 다음 턴으로 넘어갔는지(`closed`). */
-export type ProgressRun = { members: ToolBlock[]; closed: boolean };
+/**
+ * 한 턴의 트랙: 그 턴의 도구 호출 전부, 사용자가 이미 다음 턴으로 넘어갔는지(`closed`), 그리고 스레드가 아직 그
+ * 턴을 돌리고 있는지(`live`). `live`인 턴에서만 "도는 호출"이 트랙을 붙잡는다 — 중단으로 결과가 끝내 오지 않은
+ * 호출이 남은 지난 턴은 그냥 지나간 것이므로 줄을 남겨야 한다.
+ */
+export type ProgressRun = { members: ToolBlock[]; closed: boolean; live: boolean };
 
 /**
  * 로드맵 진행 행의 런 묶음 (TUI roadmap 모드와 같은 규칙): 한 턴의 도구 호출 전부를 하나의 트랙으로 묶는다.
@@ -11,13 +15,15 @@ export type ProgressRun = { members: ToolBlock[]; closed: boolean };
  * 실행되지 못한 pending 호출이 남아도 행이 영영 나오지 않는 일은 없어야 한다.
  * 반환 맵은 런의 머리 도구 id → 런 전체, 머리가 아닌 도구 id → 빈 런.
  */
-export function buildProgressRuns(order: readonly string[], blocks: ReadonlyMap<string, { kind: string; streaming?: boolean } | undefined>, lastRunClosed = false): Map<string, ProgressRun> {
+export function buildProgressRuns(order: readonly string[], blocks: ReadonlyMap<string, { kind: string; streaming?: boolean } | undefined>, live = false): Map<string, ProgressRun> {
 	const map = new Map<string, ProgressRun>();
 	let run: ToolBlock[] = [];
+	let last: ProgressRun | undefined;
 	const flush = (closed: boolean) => {
 		if (!run.length) return;
-		const record = { members: run, closed };
-		for (const [index, member] of run.entries()) map.set(member.id, index === 0 ? record : { members: [], closed });
+		const record: ProgressRun = { members: run, closed, live: false };
+		for (const [index, member] of run.entries()) map.set(member.id, index === 0 ? record : { members: [], closed, live: false });
+		last = record;
 		run = [];
 	};
 	for (const id of order) {
@@ -28,7 +34,9 @@ export function buildProgressRuns(order: readonly string[], blocks: ReadonlyMap<
 		}
 		if (block?.kind === "user" || block?.kind === "nudge") flush(true);
 	}
-	flush(lastRunClosed);
+	flush(!live);
+	// 스레드가 아직 돌리는 턴은 마지막 하나뿐이다.
+	if (live && last !== undefined) last.live = true;
 	return map;
 }
 
@@ -45,7 +53,7 @@ export const turnSettled = (block: ToolBlock): boolean => block.status === "done
  * 그 호출이 끝날 때 트랙이 나타난다(한 번 나타난 트랙은 이후 사라지지 않는다 — Transcript의 shownRuns).
  */
 export const runSettled = (run: ProgressRun): boolean =>
-	run.members.length > 0 && !run.members.some((m) => m.status === "running") && (run.closed || run.members.every(turnSettled));
+	run.members.length > 0 && (run.closed || run.members.every(turnSettled)) && !(run.live && run.members.some((m) => m.status === "running"));
 
 /** 힌트 바의 Ctrl+G 라벨: 지금 화면의 모드 이름(다음 모드가 아니다). */
 export const progressHint = (mode: "standard" | "running" | "roadmap"): string =>

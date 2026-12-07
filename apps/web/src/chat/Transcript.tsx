@@ -9,7 +9,7 @@ import { AgentRow, AssistantHeader, GROUP_VERB, NoticeRow, NudgeRow, SubagentRow
 import type { ToolBlock } from "./model.ts";
 import type { BlockView } from "./protocol.ts";
 import type { ChatSession } from "./session.ts";
-import { buildProgressRuns, hiddenInRunning, runSettled } from "./progress.ts";
+import { buildProgressRuns, hiddenInRunning, runSettled, type ProgressRun } from "./progress.ts";
 import { MemoryRecall } from "./MemoryRecall.tsx";
 import { WorkingAgreements } from "./WorkingAgreements.tsx";
 import { Welcome } from "./Welcome.tsx";
@@ -21,7 +21,7 @@ export const useChatSession = () => useContext(SessionContext);
 function visibleCall(
 	block: BlockView,
 	mode: "standard" | "running" | "roadmap",
-	runs: Map<string, { members: ToolBlock[]; closed: boolean }> | undefined,
+	runs: Map<string, ProgressRun> | undefined,
 	shown: ReadonlySet<string>,
 ): boolean {
 	if (block.kind !== "tool") return false;
@@ -185,7 +185,7 @@ export function Transcript({ session, keyboard = true }: { session: ChatSession;
 	 * 닫힌 것으로 본다(중단으로 남은 pending 호출이 그 턴을 영영 숨기지 않게).
 	 */
 	const progressRuns = useMemo(
-		() => (toolsProgress === "roadmap" ? buildProgressRuns(order, session.blocks, side.run === undefined) : undefined),
+		() => (toolsProgress === "roadmap" ? buildProgressRuns(order, session.blocks, side.run !== undefined) : undefined),
 		[toolsProgress, order, session.version, side.run === undefined],
 	);
 	/** 한 번 나타난 로드맵 트랙의 머리 식별자: 같은 턴에 호출이 더 생겨도 행이 사라지지 않게 한다(깜빡임 방지).
