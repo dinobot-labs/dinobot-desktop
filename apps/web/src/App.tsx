@@ -1,6 +1,7 @@
 import { DinoSpeciesProvider, Toaster, TooltipProvider } from "@dinobot/ui";
 import { useEffect, useState } from "react";
 import { ChatView } from "./chat/ChatView.tsx";
+import { nextToolProgress } from "./chat/progress.ts";
 import { lazy, Suspense } from "react";
 import { useRunner } from "./state/command-runner.ts";
 
@@ -40,7 +41,7 @@ function useShortcuts() {
 			const mod = e.ctrlKey || e.metaKey;
 			if (!mod || e.altKey) return;
 			// Holding a toggle key must toggle once (TUI key gate, T137).
-			if (e.repeat && ["o", "e", "b", "t", "j", "k", "p", "/", ","].includes(e.key.toLowerCase())) {
+			if (e.repeat && ["o", "g", "e", "b", "t", "j", "k", "p", "/", ","].includes(e.key.toLowerCase())) {
 				e.preventDefault();
 				return;
 			}
@@ -60,8 +61,14 @@ function useShortcuts() {
 				useUi.setState({ shortcutsOpen: true });
 			} else if (k === "o" && !e.shiftKey) {
 				e.preventDefault();
+				// Ctrl+O is a standard-view fold: 실행 중/로드맵 보기에는 접을 행이 없어 힌트도 숨긴다(같은 규칙).
 				const s = useSettings.getState();
-				s.set({ toolsExpanded: !s.toolsExpanded });
+				if (s.toolsProgress === "standard") s.set({ toolsExpanded: !s.toolsExpanded });
+			} else if (k === "g" && !e.shiftKey) {
+				// Ctrl+G: 도구 진행 보기 순환 (TUI와 같은 standard → running → roadmap). 사이클 정의는 progress.ts 한 곳.
+				e.preventDefault();
+				const s = useSettings.getState();
+				s.set({ toolsProgress: nextToolProgress(s.toolsProgress) });
 			} else if (k === "e" && !e.shiftKey) {
 				e.preventDefault();
 				const s = useSettings.getState();

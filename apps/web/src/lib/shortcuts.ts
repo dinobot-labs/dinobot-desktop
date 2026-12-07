@@ -29,6 +29,7 @@ export const SHORTCUTS: Shortcut[] = [
 	{ keys: "Ctrl+Home", label: "처음으로", section: "대화 이동" },
 	{ keys: "Ctrl+End", label: "최신으로", section: "대화 이동" },
 	{ keys: "Ctrl+O", label: "도구 결과 펼치기/접기", section: "패널" },
+	{ keys: "Ctrl+G", label: "도구 진행 보기: 실행 중만 / Roadmap", section: "패널" },
 	{ keys: "Ctrl+E", label: "생각 과정 펼치기/접기", section: "패널" },
 	{ keys: "Ctrl+B", label: "작업 패널", section: "패널" },
 	{ keys: "Ctrl+T", label: "Todo 목록 펼치기/접기", section: "패널" },

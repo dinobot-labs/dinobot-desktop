@@ -10,6 +10,17 @@ export function normalizeTheme(value: unknown): ThemeSetting {
 }
 export type DagViewSetting = "rail" | "graph";
 
+/** 도구 호출 나열 방식 (TUI의 Ctrl+G 진행 보기와 같은 세 값). */
+export type ToolProgressSetting = "standard" | "running" | "roadmap";
+export const TOOL_PROGRESS_OPTIONS: readonly { value: ToolProgressSetting; label: string }[] = [
+	{ value: "standard", label: "기본" },
+	{ value: "running", label: "실행 중만" },
+	{ value: "roadmap", label: "Roadmap" },
+];
+export function normalizeToolProgress(value: unknown): ToolProgressSetting {
+	return value === "running" || value === "roadmap" ? value : "standard";
+}
+
 export interface Settings {
 	theme: ThemeSetting;
 	/** Dinosaur theme (ADR 0100): the mascot species and the accent family. */
@@ -34,6 +45,8 @@ export interface Settings {
 	thinkingExpanded: boolean;
 	/** Ctrl+O: tool rows expanded by default. */
 	toolsExpanded: boolean;
+	/** Ctrl+G: how the transcript lists tool calls — every call, running only, or roadmap tracks. */
+	toolsProgress: ToolProgressSetting;
 	/** Sent with every command (setup copy language). Empty = the OS locale. */
 	locale: string;
 	showHints: boolean;
@@ -55,6 +68,7 @@ const DEFAULTS: Settings = {
 	userName: "local",
 	thinkingExpanded: false,
 	toolsExpanded: false,
+	toolsProgress: "standard",
 	locale: "",
 	showHints: true,
 };
@@ -63,7 +77,7 @@ export function loadSettings(): Settings {
 	try {
 		const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
 		const { showThinking: _legacy, dagView: _legacyDag, ...saved } = (parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Partial<Settings> : {}) as Partial<Settings> & { showThinking?: unknown; dagView?: unknown };
-		return { ...DEFAULTS, ...saved, theme: normalizeTheme(saved.theme), hiddenProjects: Array.isArray(saved.hiddenProjects) ? [...new Set(saved.hiddenProjects.filter((id): id is string => typeof id === "string" && id !== GENERAL_ID && id.trim() !== "").map(normalizePath))] : [], ...normalizeTypography(saved), dino: isSpeciesId(saved.dino) ? saved.dino : DEFAULT_SPECIES };
+		return { ...DEFAULTS, ...saved, theme: normalizeTheme(saved.theme), toolsProgress: normalizeToolProgress(saved.toolsProgress), hiddenProjects: Array.isArray(saved.hiddenProjects) ? [...new Set(saved.hiddenProjects.filter((id): id is string => typeof id === "string" && id !== GENERAL_ID && id.trim() !== "").map(normalizePath))] : [], ...normalizeTypography(saved), dino: isSpeciesId(saved.dino) ? saved.dino : DEFAULT_SPECIES };
 	} catch {
 		return DEFAULTS;
 	}
